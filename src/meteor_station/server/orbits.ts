@@ -2,13 +2,19 @@
 import bundled from '../data/orbits.json' with { type: 'json' };
 
 const TTL = 2 * 60 * 60 * 1000;
+/** Retry sooner after a failure: CelesTrak is sometimes slow, not usually down. */
+const RETRY_AFTER_FAILURE = 5 * 60 * 1000;
+/** CelesTrak usually answers in ~1 s but has taken over 8 s; the function allows 15 s. */
+const UPSTREAM_TIMEOUT = 12000;
 let refreshedAt = 0;
+let nextRefresh = 0;
 let cached: unknown = bundled;
+let fresh = false;
 let pending: Promise<unknown> | null = null;
 
 async function fetchSnapshot(): Promise<unknown> {
   const response = await fetch(bundled.source, {
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT),
     headers: { 'User-Agent': 'MeteorStation/0.1 (educational orbit cache)' },
   });
   if (!response.ok) throw new Error(`CelesTrak returned ${response.status}`);
@@ -37,26 +43,23 @@ async function fetchSnapshot(): Promise<unknown> {
 }
 
 export async function handleOrbitRequest(request: Request): Promise<Response> {
-  const headers = {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Access-Control-Allow-Origin': '*',
-    'Cache-Control': 'public, max-age=300',
-    'Vercel-CDN-Cache-Control': 'public, s-maxage=7200, stale-while-revalidate=86400',
-  };
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return new Response('Method not allowed', {
       status: 405,
       headers: { Allow: 'GET, HEAD' },
     });
   }
-  if (pending || Date.now() - refreshedAt >= TTL) {
+  if (pending || Date.now() >= nextRefresh) {
     pending ??= (async () => {
       // Back off on upstream failure too; never turn student refreshes into retries.
       refreshedAt = Date.now();
       try {
         cached = await fetchSnapshot();
+        fresh = true;
+        nextRefresh = refreshedAt + TTL;
       } catch (error) {
-        console.error('Orbit refresh failed; serving dated snapshot:', error);
+        nextRefresh = refreshedAt + RETRY_AFTER_FAILURE;
+        console.error('Orbit refresh failed; serving the last good snapshot:', error);
       }
       return cached;
     })();
@@ -66,6 +69,18 @@ export async function handleOrbitRequest(request: Request): Promise<Response> {
       pending = null;
     }
   }
+  // Only a successful fetch may be cached for long. A fallback is cached briefly so
+  // the CDN does not keep serving old elements for hours after one slow upstream reply.
+  const headers = {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Expose-Headers': 'X-Orbit-Status',
+    'X-Orbit-Status': fresh ? 'fresh' : 'fallback',
+    'Cache-Control': fresh ? 'public, max-age=300' : 'no-store',
+    'Vercel-CDN-Cache-Control': fresh
+      ? 'public, s-maxage=7200, stale-while-revalidate=86400'
+      : 'public, s-maxage=60',
+  };
   return new Response(request.method === 'HEAD' ? null : JSON.stringify(cached), {
     headers,
   });

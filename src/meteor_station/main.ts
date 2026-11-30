@@ -978,7 +978,7 @@ element('map-refresh').onclick = async () => {
   previewAt = null;
   updateMap();
   try {
-    snapshot = await refreshSnapshot();
+    snapshot = await refreshSnapshot(snapshot);
     rebuildPlan();
   } catch (error) {
     toast(errorMessage(error));
@@ -988,7 +988,7 @@ element('map-refresh').onclick = async () => {
   }
 };
 element('refresh-orbits').onclick = () =>
-  void refreshSnapshot()
+  void refreshSnapshot(snapshot)
     .then((value) => {
       snapshot = value;
       rebuildPlan();
@@ -1033,13 +1033,18 @@ setInterval(() => {
 setInterval(() => {
   if (!element('plan-page').hidden) updateMap();
 }, 15000);
-if (location.protocol !== 'file:')
-  void refreshSnapshot()
+/** Keep orbital elements current while the page stays open; failures stay silent. */
+function autoRefresh(): void {
+  void refreshSnapshot(snapshot)
     .then((value) => {
+      if (value === snapshot) return;
       snapshot = value;
-      rebuildPlan();
+      if (!receiver.running) rebuildPlan();
     })
     .catch(() => {});
+}
+autoRefresh();
+setInterval(autoRefresh, 3 * 3600000);
 document.addEventListener('visibilitychange', () => {
   if (
     document.hidden &&

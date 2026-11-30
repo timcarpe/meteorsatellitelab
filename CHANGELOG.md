@@ -49,6 +49,16 @@ All notable changes follow Keep a Changelog.
   a dash labelled “Unknown”.
 
 ### Fixed
+- Orbit data refreshes again after CelesTrak is slow. The orbit endpoint gave
+  CelesTrak 8 s (it has taken longer), then served the bundled October snapshot
+  with a two-hour CDN cache and waited two hours to retry, so the planner reported
+  elements "too old" for days. The endpoint now allows 12 s, retries after 5
+  minutes, caches a fallback for 60 s and labels it `X-Orbit-Status: fallback`,
+  and keeps its last good catalogue if a later fetch fails.
+- The page keeps whichever orbital elements are newest, so an old API answer no
+  longer replaces newer data on the device. When elements are over two days old it
+  fetches CelesTrak directly (at most every two hours), refreshes every three
+  hours while open, and downloaded copies refresh too.
 - The Meteor decoder no longer stays blind after a noisy start to a pass. Its
   symbol-timing loop drifted up to ±1% while only noise arrived and could not
   recover when the satellite rose, so a 26 Nov 2026 capture decoded 0 frames
