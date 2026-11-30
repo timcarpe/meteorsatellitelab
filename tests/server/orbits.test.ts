@@ -49,3 +49,63 @@ describe('Shared orbit endpoint', () => {
     expect(fetch).toHaveBeenCalledOnce();
   });
 });
+
+describe('Shared orbit endpoint caching', () => {
+  const ok = () => new Response(JSON.stringify(data.records));
+  test('caches a fallback only briefly and retries after five minutes', async () => {
+    // Arrange
+    vi.resetModules();
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fetch = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockResolvedValue(ok());
+    vi.stubGlobal('fetch', fetch);
+    const { handleOrbitRequest } = await import('@meteor/server/orbits');
+    const get = () =>
+      handleOrbitRequest(new Request('https://station.test/api/orbits'));
+    // Act
+    const fallback = await get();
+    vi.advanceTimersByTime(4 * 60000);
+    await get();
+    vi.advanceTimersByTime(60000 + 1);
+    const recovered = await get();
+    vi.useRealTimers();
+    // Assert
+    expect(fallback.headers.get('X-Orbit-Status')).toBe('fallback');
+    expect(fallback.headers.get('Cache-Control')).toBe('no-store');
+    expect(fallback.headers.get('Vercel-CDN-Cache-Control')).toBe(
+      'public, s-maxage=60',
+    );
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(recovered.headers.get('X-Orbit-Status')).toBe('fresh');
+    expect(recovered.headers.get('Vercel-CDN-Cache-Control')).toContain(
+      's-maxage=7200',
+    );
+    expect((await recovered.json()).fetchedAt).not.toBe(data.fetchedAt);
+  });
+  test('keeps serving the last good catalogue when a later refresh fails', async () => {
+    // Arrange
+    vi.resetModules();
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(ok())
+      .mockRejectedValue(new Error('down'));
+    vi.stubGlobal('fetch', fetch);
+    const { handleOrbitRequest } = await import('@meteor/server/orbits');
+    const get = () =>
+      handleOrbitRequest(new Request('https://station.test/api/orbits'));
+    // Act
+    const first = await (await get()).json();
+    vi.advanceTimersByTime(2 * 3600000 + 1);
+    const later = await get();
+    vi.useRealTimers();
+    // Assert
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(later.headers.get('X-Orbit-Status')).toBe('fresh');
+    expect((await later.json()).fetchedAt).toBe(first.fetchedAt);
+  });
+});

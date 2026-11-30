@@ -59,14 +59,26 @@ describe('Orbit predictions', () => {
     const save = vi.fn();
     vi.stubGlobal('location', { protocol: 'https:' });
     vi.stubGlobal('localStorage', { setItem: save });
+    const newer = {
+      ...data,
+      records: data.records.map((record) => ({
+        ...record,
+        EPOCH: new Date(Date.parse(`${record.EPOCH}Z`) + 10 * 86400000)
+          .toISOString()
+          .replace('Z', ''),
+      })),
+    };
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue(new Response(JSON.stringify(data))),
+      vi.fn().mockResolvedValue(new Response(JSON.stringify(newer))),
     );
     // Act
-    const result = await refreshSnapshot();
+    const result = await refreshSnapshot(
+      undefined,
+      Date.parse(newer.records[0]!.EPOCH),
+    );
     // Assert
-    expect(result.records).toEqual(data.records);
+    expect(result.records).toEqual(newer.records);
     expect(save).toHaveBeenCalledOnce();
     vi.stubGlobal(
       'fetch',
