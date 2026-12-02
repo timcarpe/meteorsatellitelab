@@ -36,6 +36,7 @@ import { SpectrumView } from '@meteor/radio/spectrum-view';
 import { AudioView } from '@meteor/radio/audio-view';
 import { ImageView } from '@meteor/ui/image-view';
 import { compass, dayText, timeText, downloadBlob } from '@meteor/ui/format';
+import { UsbSetupError } from '@meteor/radio/usb-connect';
 
 const satIcon =
   '<svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="m7 6 5 5-6 6-5-5zm18 9 6 6-6 6-6-6zM14 9l9 9-8 8-9-9z" stroke="currentColor" stroke-width="1.6"/><path d="m20 5 7 7m-8-4 5 5M9 24l-5 5" stroke="currentColor" stroke-width="1.6"/></svg>';
@@ -147,7 +148,7 @@ app.innerHTML = `
           </article>
         </div>
       </div>
-      <details class="advanced" id="receiver-tools"><summary>Open a recording or get USB help</summary><div class="advanced-content"><div><h3>Open a recording</h3><p>Reopen decoded frames (.cadu) or a raw tuning file (.cu8) from an exported session. Raw files are streamed at 288,000 samples/second; no whole-file memory load. Stop before opening another recording.</p><label class="file-label">File type <select id="recording-kind"><option value="replay">Meteor CADU frames</option><option value="iq-file">Raw IQ · CU8 · 288 kS/s</option></select></label><input id="recording-file" type="file" accept=".cadu,.cu8,.raw,.bin" /></div><div><h3>USB connection</h3><p>Use Chrome or Edge. Close any other app using the receiver.</p><p>Windows may need WinUSB for <strong>Bulk-In, Interface 0</strong>. Follow the <a href="https://www.rtl-sdr.com/rtl-sdr-quick-start-guide/" target="_blank" rel="noreferrer">RTL-SDR setup guide</a>.</p><p>Mac usually needs no separate driver. Live V3 testing is pending.</p></div></div></details>
+      <details class="advanced" id="receiver-tools"><summary>Open a recording or get USB help</summary><div class="advanced-content"><div><h3>Open a recording</h3><p>Reopen decoded frames (.cadu) or a raw tuning file (.cu8) from an exported session. Raw files are streamed at 288,000 samples/second; no whole-file memory load. Stop before opening another recording.</p><label class="file-label">File type <select id="recording-kind"><option value="replay">Meteor CADU frames</option><option value="iq-file">Raw IQ · CU8 · 288 kS/s</option></select></label><input id="recording-file" type="file" accept=".cadu,.cu8,.raw,.bin" /></div><div><h3>USB connection</h3><p>Use Chrome or Edge. Close any other app using the receiver (SDR#, SDR++, HDSDR).</p><section class="usb-windows" id="windows-usb-help" aria-labelledby="windows-usb-title"><h4 id="windows-usb-title">Windows: one-time driver setup</h4><p>The browser can only use the V3 through the WinUSB driver.</p><ol><li>Download Zadig from <a href="https://zadig.akeo.ie/" target="_blank" rel="noreferrer">zadig.akeo.ie</a> and open it.</li><li>Choose <strong>Options → List All Devices</strong>.</li><li>In the list, choose <strong>Bulk-In, Interface (Interface 0)</strong>. Not Interface 1.</li><li>Check the driver on the right says <strong>WinUSB</strong>, then press <strong>Replace Driver</strong> (or Install Driver).</li><li>Unplug the V3, plug it back in, and reload this page.</li></ol><p>This also replaces the TV-tuner driver Windows may install by itself. If reception drops part-way, turn off <strong>USB selective suspend</strong> in Power Options.</p></section><p>Mac usually needs no separate driver.</p></div></div></details>
       <details class="advanced" id="diagnostics"><summary>Diagnostics and sample data</summary><div class="advanced-content"><div><h3>Bundled sample replay</h3><p>This is a known test recording, not data from your antenna. It does not develop or process your live capture. Earlier sessions remain in Saved sessions.</p><button id="replay" class="button outlined">Run bundled sample (not live)</button></div></div></details>
     </section>
     <footer>
@@ -785,6 +786,13 @@ document
       setReceiverMode(button.dataset.receiverMode as 'meteor' | 'fm');
   });
 
+/** Open the USB help at the Windows driver steps after a driver-related failure. */
+function showWindowsDriverHelp(): void {
+  element<HTMLDetailsElement>('receiver-tools').open = true;
+  const help = element('windows-usb-help');
+  help.classList.add('highlight');
+  help.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
 async function run(action: () => Promise<void>): Promise<void> {
   if (receiver.running || capturePanel?.busy) return;
   receiverButtons(true);
@@ -795,6 +803,7 @@ async function run(action: () => Promise<void>): Promise<void> {
     console.error('Station:', error);
     onReceiverEvent({ type: 'error', message: errorMessage(error) });
     receiverButtons(false);
+    if (error instanceof UsbSetupError && error.driverHelp) showWindowsDriverHelp();
   }
 }
 element('fm-start').onclick = () => void run(() => receiver.startRadio('fm'));

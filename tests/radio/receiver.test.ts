@@ -22,9 +22,10 @@ const fake = vi.hoisted(() => ({
 }));
 vi.mock('@jtarrio/webrtlsdr/rtlsdr.js', () => ({
   DirectSampling: { Off: 0 },
-  RTL2832U_Provider: class {
-    get = fake.choose;
-  },
+}));
+vi.mock('@meteor/radio/usb-connect', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@meteor/radio/usb-connect')>()),
+  openRtlDevice: () => fake.choose(),
 }));
 vi.mock('@meteor/radio/worker-session', () => ({
   WorkerSession: class {

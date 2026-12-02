@@ -49,6 +49,14 @@ All notable changes follow Keep a Changelog.
   a dash labelled “Unknown”.
 
 ### Fixed
+- Windows USB start-up failures now say what to do. The station opens the receiver
+  itself, selects a USB configuration when none is set, and always closes the
+  device after a failed start, so Start can be retried without replugging. A
+  refused claim (often WinUSB on the wrong interface) no longer reads as "another
+  application"; Windows users get the Zadig steps for “Bulk-In, Interface
+  (Interface 0)”, the browser's own error is shown, and the USB help opens at a new
+  Windows driver checklist. Dropped connections mid-pass mention USB selective
+  suspend.
 - Orbit data refreshes again after CelesTrak is slow. The orbit endpoint gave
   CelesTrak 8 s (it has taken longer), then served the bundled October snapshot
   with a two-hour CDN cache and waited two hours to retry, so the planner reported
