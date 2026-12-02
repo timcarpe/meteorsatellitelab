@@ -1260,6 +1260,30 @@ select {
   gap: 32px;
   padding: 8px 0 24px;
 }
+.usb-windows {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+}
+.usb-windows.highlight {
+  border-color: var(--primary);
+  background: var(--primary-container);
+}
+.usb-windows h4 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+.usb-windows ol {
+  margin: 8px 0;
+  padding-left: 20px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.usb-windows li + li {
+  margin-top: 4px;
+}
 .advanced-content p {
   font-size: 14px;
   color: var(--muted);

@@ -1,9 +1,11 @@
 /** Student receiver controller: one USB owner, bounded queue, explicit cleanup. */
+import { DirectSampling, type RtlDevice } from '@jtarrio/webrtlsdr/rtlsdr.js';
 import {
-  RTL2832U_Provider,
-  DirectSampling,
-  type RtlDevice,
-} from '@jtarrio/webrtlsdr/rtlsdr.js';
+  classifyUsbError,
+  isUsbError,
+  isWindows,
+  openRtlDevice,
+} from '@meteor/radio/usb-connect';
 import { WorkerSession } from '@meteor/radio/worker-session';
 import { ChannelWatch } from '@meteor/radio/channel-watch';
 import type { Mode, WorkerResponse } from '@meteor/decoder/protocol';
@@ -70,7 +72,7 @@ export class Receiver {
         void this.audio.resume();
       }
       this.status('Choose your RTL-SDR in the browser’s USB window.');
-      const device = await new RTL2832U_Provider().get();
+      const device = await openRtlDevice();
       if (generation !== this.generation) {
         await device.close();
         throw new StationError('Reception was cancelled.');
@@ -137,14 +139,9 @@ export class Receiver {
       if (generation !== this.generation) return;
       await this.cleanup();
       if (generation !== this.generation) return;
-      const message = errorMessage(error);
       if (error instanceof StationError) throw error;
-      if (/cancel|No device selected/i.test(message))
-        throw new StationError('No receiver selected. Connect the V3 and try again.');
-      if (/claim|access|LIBUSB|interface/i.test(message))
-        throw new StationError(
-          'The receiver could not be opened. Close other SDR apps. On Windows, install WinUSB for the RTL2832U “Bulk-In, Interface 0” device, then reconnect.',
-        );
+      // Setup commands after opening (gain, rate, tuning) can fail on a flaky USB link.
+      if (isUsbError(error)) throw classifyUsbError(error, 'setup', isWindows());
       throw error;
     }
   }
@@ -324,7 +321,8 @@ export class Receiver {
     } catch (error) {
       if (this.active && generation === this.generation) {
         console.error('Receiver:', error);
-        this.onEvent({ type: 'error', message: errorMessage(error) });
+        const shown = isUsbError(error) ? classifyUsbError(error, 'stream', isWindows()) : error;
+        this.onEvent({ type: 'error', message: errorMessage(shown) });
         try {
           await this.stop('Receiver or recording error');
         } catch (stopError) {
